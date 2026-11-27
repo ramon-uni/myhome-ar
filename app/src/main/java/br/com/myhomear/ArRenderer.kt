@@ -19,12 +19,14 @@ class ArGlSurfaceView(context: android.content.Context) : GLSurfaceView(context)
     lateinit var renderer: ArRenderer
         private set
 
-    fun setRenderer(value: ArRenderer) {
+    fun initializeRenderer(value: ArRenderer) {
+        // GLSurfaceView creates its internal GLThread when the platform renderer is set.
+        // Keep this method distinct from GLSurfaceView.setRenderer to avoid overload confusion.
         renderer = value
         setEGLContextClientVersion(2)
         preserveEGLContextOnPause = true
-        setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY)
         super.setRenderer(value)
+        setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY)
     }
 }
 
