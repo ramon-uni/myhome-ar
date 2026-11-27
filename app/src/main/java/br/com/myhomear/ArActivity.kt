@@ -79,6 +79,15 @@ class ArActivity : Activity(), ArRenderer.Listener {
             setBackgroundColor(0xB0000000.toInt())
         }
         overlay.addView(statusView)
+        overlay.addView(TextView(this).apply {
+            text = "Comece no círculo azul da sala. Aponte a parte de cima do celular para o topo da planta e caminhe devagar. Para reiniciar, volte ao círculo azul e toque em Recalibrar."
+            textSize = 11f
+            setTextColor(0xFFFFFFFF.toInt())
+            setPadding(10, 8, 10, 8)
+            setBackgroundColor(0xA0000000.toInt())
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = 6 })
         mapView = HouseMapView(this)
         val mapParams = LinearLayout.LayoutParams(300, 225).apply {
             gravity = Gravity.END
