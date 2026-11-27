@@ -2,17 +2,22 @@ package br.com.myhomear
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.text.InputType
 import android.view.Gravity
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.google.ar.core.ArCoreApk
 
 class MainActivity : Activity() {
+    private var mapView: HouseMapView? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         showHome()
@@ -76,19 +81,60 @@ class MainActivity : Activity() {
             text = "78 m² • ponto inicial indicado na sala"
             textSize = 13f
             setTextColor(0xFFB8C5D1.toInt())
-            setPadding(0, 6, 0, 14)
+            setPadding(0, 6, 0, 10)
         })
-        page.addView(HouseMapView(this), LinearLayout.LayoutParams(
+        val instructions = TextView(this).apply {
+            text = "Para calibrar: toque em Calibrar escala, marque as duas extremidades de uma parede reta e informe o comprimento real dela."
+            textSize = 12f
+            setTextColor(0xFFB8C5D1.toInt())
+            setPadding(0, 0, 0, 10)
+        }
+        page.addView(instructions)
+        mapView = HouseMapView(this)
+        page.addView(mapView, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 280
         ))
         page.addView(TextView(this).apply {
-            text = "Azul/roxo: início da navegação. Laranja: portas.\nA escala ainda é ilustrativa e será calibrada."
+            text = "Azul/roxo: início na sala. Laranja: portas. A planta ainda é esquemática."
             textSize = 12f
             setTextColor(0xFFB8C5D1.toInt())
-            setPadding(0, 12, 0, 12)
+            setPadding(0, 8, 0, 8)
+        })
+        page.addView(actionButton("Calibrar escala") {
+            val currentMap = mapView ?: return@actionButton
+            Toast.makeText(this, "Marque as duas extremidades de uma parede no mapa.", Toast.LENGTH_LONG).show()
+            currentMap.beginScaleCalibration { pixelDistance ->
+                askWallLength(pixelDistance, currentMap)
+            }
+        })
+        page.addView(actionButton("Cancelar calibração") {
+            mapView?.cancelScaleCalibration()
         })
         page.addView(actionButton("Voltar") { showHome() })
         setContentView(page)
+    }
+
+    private fun askWallLength(pixelDistance: Float, targetMap: HouseMapView) {
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            hint = "Ex.: 4,25"
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Comprimento real da parede")
+            .setMessage("Informe em metros a distância entre os dois pontos que você marcou.")
+            .setView(input)
+            .setNegativeButton("Cancelar") { _, _ -> targetMap.cancelScaleCalibration() }
+            .setPositiveButton("Salvar") { _, _ ->
+                val meters = input.text.toString().trim().replace(",", ".").toFloatOrNull()
+                if (meters == null || meters <= 0f || meters > 50f) {
+                    Toast.makeText(this, "Informe uma medida válida em metros.", Toast.LENGTH_LONG).show()
+                } else {
+                    targetMap.setPixelsPerMeter(pixelDistance / meters)
+                    Toast.makeText(this, "Escala calibrada e salva neste aparelho.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .show()
     }
 
     private fun openArMode() {
