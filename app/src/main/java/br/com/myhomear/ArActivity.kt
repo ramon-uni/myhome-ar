@@ -21,6 +21,7 @@ class ArActivity : Activity(), ArRenderer.Listener {
     private var statusView: TextView? = null
     private var installRequested = false
     private var contentReady = false
+    private var glViewResumed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,8 +49,11 @@ class ArActivity : Activity(), ArRenderer.Listener {
                 newSession.configure(config)
             }
             if (!contentReady) createContent()
-            session?.resume()
+            // Resume the GLSurfaceView first: its GLThread must be running before
+            // the AR session starts producing camera frames.
             glView?.onResume()
+            glViewResumed = glView != null
+            session?.resume()
         } catch (e: UnavailableException) {
             showFatal("Não foi possível iniciar o ARCore: ${e.message ?: e.javaClass.simpleName}")
         } catch (e: CameraNotAvailableException) {
@@ -62,7 +66,7 @@ class ArActivity : Activity(), ArRenderer.Listener {
     private fun createContent() {
         val frame = FrameLayout(this)
         glView = ArGlSurfaceView(this).also { view ->
-            view.setRenderer(ArRenderer({ session }, this))
+            view.initializeRenderer(ArRenderer({ session }, this))
             frame.addView(view, FrameLayout.LayoutParams(-1, -1))
         }
 
@@ -143,8 +147,13 @@ class ArActivity : Activity(), ArRenderer.Listener {
     }
 
     override fun onPause() {
-        glView?.onPause()
+        // Pause the AR session before stopping the GL thread so no frame is
+        // submitted to a surface that is already shutting down.
         try { session?.pause() } catch (_: Exception) { }
+        if (glViewResumed) {
+            try { glView?.onPause() } catch (_: Exception) { }
+            glViewResumed = false
+        }
         super.onPause()
     }
 
