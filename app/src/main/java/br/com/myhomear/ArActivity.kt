@@ -66,7 +66,7 @@ class ArActivity : Activity(), ArRenderer.Listener {
     private fun createContent() {
         val frame = FrameLayout(this)
         glView = ArGlSurfaceView(this).also { view ->
-            view.initializeRenderer(ArRenderer({ session }, this))
+            view.initializeRenderer(ArRenderer({ session }, this) { windowManager.defaultDisplay.rotation })
             frame.addView(view, FrameLayout.LayoutParams(-1, -1))
         }
 
