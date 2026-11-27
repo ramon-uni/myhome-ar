@@ -11,7 +11,6 @@ import android.widget.TextView
 import com.google.ar.core.ArCoreApk
 import com.google.ar.core.Config
 import com.google.ar.core.Session
-import com.google.ar.core.exceptions.ArCoreApkException
 import com.google.ar.core.exceptions.CameraNotAvailableException
 import com.google.ar.core.exceptions.UnavailableException
 
@@ -40,20 +39,19 @@ class ArActivity : Activity(), ArRenderer.Listener {
                 ArCoreApk.InstallStatus.INSTALLED -> Unit
             }
             if (session == null) {
-                session = Session(this)
-                val config = Config(session).apply {
+                val newSession = Session(this)
+                session = newSession
+                val config = Config(newSession).apply {
                     focusMode = Config.FocusMode.AUTO
                     updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
                 }
-                session!!.configure(config)
+                newSession.configure(config)
             }
             if (!contentReady) createContent()
             session?.resume()
             glView?.onResume()
         } catch (e: UnavailableException) {
             showFatal("Não foi possível iniciar o ARCore: ${e.message ?: e.javaClass.simpleName}")
-        } catch (e: ArCoreApkException) {
-            showFatal("Falha ao preparar o ARCore: ${e.message ?: "erro desconhecido"}")
         } catch (e: CameraNotAvailableException) {
             showFatal("A câmera não está disponível. Feche outros aplicativos que possam estar usando a câmera e tente novamente.")
         } catch (e: Exception) {
