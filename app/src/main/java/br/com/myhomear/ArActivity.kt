@@ -2,12 +2,16 @@ package br.com.myhomear
 
 import android.app.Activity
 import android.os.Bundle
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
+import android.app.AlertDialog
 import com.google.ar.core.ArCoreApk
 import com.google.ar.core.Config
 import com.google.ar.core.Session
@@ -84,7 +88,7 @@ class ArActivity : Activity(), ArRenderer.Listener {
         }
         overlay.addView(statusView)
         overlay.addView(TextView(this).apply {
-            text = "Comece no círculo azul da sala. Aponte a parte de cima do celular para o topo da planta e caminhe devagar. Para reiniciar, volte ao círculo azul e toque em Recalibrar."
+            text = "INÍCIO: fique no círculo azul da sala, alinhe o topo do celular com o topo da planta e toque em Recalibrar início. Caminhe devagar."
             textSize = 11f
             setTextColor(0xFFFFFFFF.toInt())
             setPadding(10, 8, 10, 8)
@@ -93,11 +97,15 @@ class ArActivity : Activity(), ArRenderer.Listener {
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = 6 })
         mapView = HouseMapView(this)
-        val mapParams = LinearLayout.LayoutParams(300, 225).apply {
+        val mapParams = LinearLayout.LayoutParams(dp(330), dp(244)).apply {
             gravity = Gravity.END
             topMargin = 12
         }
         overlay.addView(mapView, mapParams)
+
+        overlay.addView(controlButton("Calibrar escala do mapa") { beginArScaleCalibration() }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) })
 
         val spacer = View(this)
         overlay.addView(spacer, LinearLayout.LayoutParams(1, 0, 1f))
@@ -107,13 +115,47 @@ class ArActivity : Activity(), ArRenderer.Listener {
             setBackgroundColor(0xB0000000.toInt())
             setPadding(6, 6, 6, 6)
         }
-        controls.addView(controlButton("Recalibrar") { glView?.queueEvent { glView?.renderer?.resetOrigin() } })
+        controls.addView(controlButton("Recalibrar início") {
+            Toast.makeText(this, "Volte ao círculo azul, alinhe o celular com o topo da planta e toque novamente.", Toast.LENGTH_LONG).show()
+            glView?.queueEvent { glView?.renderer?.resetOrigin() }
+        })
         controls.addView(controlButton("Voltar") { finish() })
         overlay.addView(controls)
         frame.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         setContentView(frame)
         contentReady = true
     }
+
+
+    private fun beginArScaleCalibration() {
+        val map = mapView ?: return
+        Toast.makeText(this, "Toque em dois pontos nas extremidades de uma parede no minimapa.", Toast.LENGTH_LONG).show()
+        map.beginScaleCalibration { pixelDistance ->
+            val input = EditText(this).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                hint = "Ex.: 3,20"
+                setSingleLine(true)
+            }
+            AlertDialog.Builder(this)
+                .setTitle("Medida real da parede")
+                .setMessage("Digite o comprimento real, em metros, da parede marcada.")
+                .setView(input)
+                .setNegativeButton("Cancelar") { _, _ -> map.cancelScaleCalibration() }
+                .setPositiveButton("Salvar") { _, _ ->
+                    val meters = input.text.toString().trim().replace(",", ".").toFloatOrNull()
+                    if (meters == null || meters <= 0f || meters > 50f) {
+                        map.cancelScaleCalibration()
+                        Toast.makeText(this, "Medida inválida. Tente novamente.", Toast.LENGTH_LONG).show()
+                    } else {
+                        map.setPixelsPerMeter(pixelDistance / meters)
+                        Toast.makeText(this, "Escala atualizada neste aparelho.", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .show()
+        }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     private fun controlButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
