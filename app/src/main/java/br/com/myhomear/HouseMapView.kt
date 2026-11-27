@@ -104,11 +104,22 @@ class HouseMapView(context: Context) : View(context) {
         canvas.scale(mapScale, mapScale)
 
         paint.style = Paint.Style.FILL
-        paint.color = 0xFFF7F7F4.toInt()
+        paint.color = 0xFFF4F1E8.toInt()
         canvas.drawRect(0f, 0f, 637f, 470f, paint)
 
-        paint.color = 0xFF252A2D.toInt()
-        paint.strokeWidth = 5f
+        // Soft room fills improve readability without changing the schematic geometry.
+        paint.style = Paint.Style.FILL
+        paint.color = 0xFFE5EDF2.toInt()
+        canvas.drawRect(8f, 9f, 269f, 178f, paint) // Quarto 01
+        paint.color = 0xFFE8F0E4.toInt()
+        canvas.drawRect(282f, 10f, 426f, 178f, paint) // Cozinha/lavanderia
+        paint.color = 0xFFF3E8D8.toInt()
+        canvas.drawRect(12f, 291f, 237f, 462f, paint) // Quarto 2
+        paint.color = 0xFFE9E5F4.toInt()
+        canvas.drawRect(254f, 266f, 628f, 462f, paint) // Sala/circulação
+
+        paint.color = 0xFF26323A.toInt()
+        paint.strokeWidth = 8f
         paint.strokeCap = Paint.Cap.SQUARE
         paint.style = Paint.Style.STROKE
         canvas.drawLine(2f, 3f, 435f, 3f, paint)
@@ -121,36 +132,48 @@ class HouseMapView(context: Context) : View(context) {
         canvas.drawLine(245f, 280f, 245f, 470f, paint)
 
         paint.color = 0xFFFF8A36.toInt()
-        paint.strokeWidth = 6f
+        paint.strokeWidth = 9f
+        paint.strokeCap = Paint.Cap.ROUND
         canvas.drawLine(66f, 185f, 118f, 185f, paint)
         canvas.drawLine(66f, 280f, 115f, 280f, paint)
 
         paint.style = Paint.Style.FILL
         paint.color = 0xFF30383D.toInt()
         paint.textAlign = Paint.Align.CENTER
-        paint.textSize = 20f
-        canvas.drawText("quarto 01", 138f, 98f, paint)
-        canvas.drawText("cozinha e", 354f, 94f, paint)
-        canvas.drawText("lavanderia", 354f, 124f, paint)
-        canvas.drawText("corredor", 130f, 236f, paint)
-        canvas.drawText("quarto 2", 124f, 390f, paint)
-        canvas.drawText("sala", 520f, 365f, paint)
+        paint.textSize = 22f
+        paint.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+        paint.setShadowLayer(2f, 0f, 1f, 0x66FFFFFF)
+        canvas.drawText("QUARTO 01", 138f, 98f, paint)
+        canvas.drawText("COZINHA", 354f, 94f, paint)
+        canvas.drawText("LAVANDERIA", 354f, 124f, paint)
+        canvas.drawText("CORREDOR", 130f, 236f, paint)
+        canvas.drawText("QUARTO 02", 124f, 390f, paint)
+        canvas.drawText("SALA", 520f, 365f, paint)
+        paint.clearShadowLayer()
 
         val startX = 565f
         val startY = 368f
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 5f
+        paint.strokeWidth = 7f
         paint.color = 0xFF4C58D8.toInt()
-        canvas.drawCircle(startX, startY, 17f, paint)
+        canvas.drawCircle(startX, startY, 20f, paint)
+        paint.style = Paint.Style.FILL
+        paint.color = 0x334C58D8
+        canvas.drawCircle(startX, startY, 15f, paint)
+        paint.style = Paint.Style.STROKE
+        paint.color = 0xFF4C58D8.toInt()
+        canvas.drawCircle(startX, startY, 20f, paint)
 
         val currentX = (startX + xMeters * pixelsPerMeter).coerceIn(255f, 625f)
         val currentY = (startY - forwardMeters * pixelsPerMeter).coerceIn(12f, 458f)
         if (tracking) {
             paint.style = Paint.Style.FILL
-            paint.color = 0xFF20A878.toInt()
-            canvas.drawCircle(currentX, currentY, 9f, paint)
+            paint.color = 0x5520A878
+            canvas.drawCircle(currentX, currentY, 18f, paint)
+            paint.color = 0xFF087F62.toInt()
+            canvas.drawCircle(currentX, currentY, 11f, paint)
             paint.color = 0xFFFFFFFF.toInt()
-            canvas.drawCircle(currentX, currentY, 3.5f, paint)
+            canvas.drawCircle(currentX, currentY, 4.5f, paint)
             val tipX = currentX + sin(heading) * 34f
             val tipY = currentY - cos(heading) * 34f
             paint.color = 0xFF087FC1.toInt()
@@ -184,7 +207,8 @@ class HouseMapView(context: Context) : View(context) {
 
         paint.style = Paint.Style.FILL
         paint.textAlign = Paint.Align.LEFT
-        paint.textSize = 10f
+        paint.textSize = 11f
+        paint.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         paint.color = 0xFFFFFFFF.toInt()
         val footer = when {
             calibrationCallback != null && firstCalibrationPoint == null -> "CALIBRAÇÃO: toque no início da parede"
