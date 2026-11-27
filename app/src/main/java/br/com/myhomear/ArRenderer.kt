@@ -31,13 +31,17 @@ class ArGlSurfaceView(context: android.content.Context) : GLSurfaceView(context)
 
 class ArRenderer(
     private val sessionProvider: () -> Session?,
-    private val listener: Listener
+    private val listener: Listener,
+    private val displayRotationProvider: () -> Int
 ) : GLSurfaceView.Renderer {
     interface Listener {
         fun onPoseUpdate(xMeters: Float, forwardMeters: Float, headingRadians: Float, tracking: Boolean)
     }
 
     private var textureId = -1
+    private var cameraTextureNamesSet = false
+    private var surfaceWidth = 0
+    private var surfaceHeight = 0
     private var program = 0
     private var positionHandle = 0
     private var texCoordHandle = 0
@@ -100,18 +104,37 @@ class ArRenderer(
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
 
-        // This must be called on the GL thread for the current EGL context.
-        sessionProvider()?.setCameraTextureName(textureId)
+        // ARCore camera texture names are assigned in onDrawFrame, after the
+        // Session is resumed. Reassign after every EGL context recreation.
+        cameraTextureNamesSet = false
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+        surfaceWidth = width
+        surfaceHeight = height
         GLES20.glViewport(0, 0, width, height)
+        updateDisplayGeometry()
+    }
+
+    private fun updateDisplayGeometry() {
+        val session = sessionProvider() ?: return
+        if (surfaceWidth <= 0 || surfaceHeight <= 0) return
+        try {
+            session.setDisplayGeometry(displayRotationProvider(), surfaceWidth, surfaceHeight)
+        } catch (e: Exception) {
+            Log.e("MyHomeAR", "Falha ao atualizar geometria da tela AR", e)
+        }
     }
 
     override fun onDrawFrame(gl: GL10?) {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         val session = sessionProvider() ?: return
         try {
+            if (!cameraTextureNamesSet) {
+                session.setCameraTextureNames(intArrayOf(textureId))
+                cameraTextureNamesSet = true
+            }
+            updateDisplayGeometry()
             val frame = session.update()
             drawCamera(frame)
 
