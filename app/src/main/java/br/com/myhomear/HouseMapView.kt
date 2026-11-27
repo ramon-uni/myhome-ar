@@ -4,21 +4,29 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PointF
+import android.view.MotionEvent
 import android.view.View
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
- * Recria em vetor a planta enviada pelo usuário (imagem 637 x 470).
- * A escala de deslocamento é provisória até existir uma medida de parede confirmada.
+ * Planta vetorial esquemática baseada na imagem fornecida.
+ * A escala é calibrada pelo usuário usando uma parede de comprimento conhecido.
  */
 class HouseMapView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val prefs = context.getSharedPreferences("myhome_ar", Context.MODE_PRIVATE)
     private var xMeters = 0f
     private var forwardMeters = 0f
     private var heading = 0f
     private var tracking = false
+    private var pixelsPerMeter = prefs.getFloat("pixels_per_meter", 55f)
+    private var calibrationCallback: ((Float) -> Unit)? = null
+    private var firstCalibrationPoint: PointF? = null
+    private var secondCalibrationPoint: PointF? = null
 
     fun updatePosition(x: Float, forward: Float, angle: Float, isTracking: Boolean) {
         xMeters = x
@@ -28,6 +36,57 @@ class HouseMapView(context: Context) : View(context) {
         invalidate()
     }
 
+    fun beginScaleCalibration(onDistanceSelected: (Float) -> Unit) {
+        calibrationCallback = onDistanceSelected
+        firstCalibrationPoint = null
+        secondCalibrationPoint = null
+        invalidate()
+    }
+
+    fun cancelScaleCalibration() {
+        calibrationCallback = null
+        firstCalibrationPoint = null
+        secondCalibrationPoint = null
+        invalidate()
+    }
+
+    fun setPixelsPerMeter(value: Float) {
+        if (value.isFinite() && value in 5f..1000f) {
+            pixelsPerMeter = value
+            prefs.edit().putFloat("pixels_per_meter", value).apply()
+            invalidate()
+        }
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.action != MotionEvent.ACTION_UP || calibrationCallback == null) return false
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val scale = min((w - 16f) / 637f, (h - 16f) / 470f)
+        val offsetX = (w - 637f * scale) / 2f
+        val offsetY = (h - 470f * scale) / 2f
+        val px = ((event.x - offsetX) / scale).coerceIn(0f, 637f)
+        val py = ((event.y - offsetY) / scale).coerceIn(0f, 470f)
+        val point = PointF(px, py)
+        if (firstCalibrationPoint == null) {
+            firstCalibrationPoint = point
+        } else {
+            secondCalibrationPoint = point
+            val a = firstCalibrationPoint!!
+            val b = secondCalibrationPoint!!
+            val distance = sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y))
+            val callback = calibrationCallback
+            calibrationCallback = null
+            if (distance > 8f) callback?.invoke(distance)
+            else {
+                firstCalibrationPoint = null
+                secondCalibrationPoint = null
+            }
+        }
+        invalidate()
+        return true
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat()
@@ -35,16 +94,15 @@ class HouseMapView(context: Context) : View(context) {
         paint.color = 0xE817242D.toInt()
         canvas.drawRoundRect(0f, 0f, w, h, 16f, 16f, paint)
 
-        val scale = min((w - 16f) / 637f, (h - 16f) / 470f)
-        val drawW = 637f * scale
-        val drawH = 470f * scale
+        val mapScale = min((w - 16f) / 637f, (h - 16f) / 470f)
+        val drawW = 637f * mapScale
+        val drawH = 470f * mapScale
         val offsetX = (w - drawW) / 2f
         val offsetY = (h - drawH) / 2f
         canvas.save()
         canvas.translate(offsetX, offsetY)
-        canvas.scale(scale, scale)
+        canvas.scale(mapScale, mapScale)
 
-        // Fundo dos cômodos e paredes conforme a planta original.
         paint.style = Paint.Style.FILL
         paint.color = 0xFFF7F7F4.toInt()
         canvas.drawRect(0f, 0f, 637f, 470f, paint)
@@ -62,7 +120,6 @@ class HouseMapView(context: Context) : View(context) {
         canvas.drawLine(2f, 280f, 245f, 280f, paint)
         canvas.drawLine(245f, 280f, 245f, 470f, paint)
 
-        // Portas em laranja, mantendo os vãos vistos na referência.
         paint.color = 0xFFFF8A36.toInt()
         paint.strokeWidth = 6f
         canvas.drawLine(66f, 185f, 118f, 185f, paint)
@@ -79,7 +136,6 @@ class HouseMapView(context: Context) : View(context) {
         canvas.drawText("quarto 2", 124f, 390f, paint)
         canvas.drawText("sala", 520f, 365f, paint)
 
-        // Posição inicial original (círculo azul/roxo na sala).
         val startX = 565f
         val startY = 368f
         paint.style = Paint.Style.STROKE
@@ -87,17 +143,14 @@ class HouseMapView(context: Context) : View(context) {
         paint.color = 0xFF4C58D8.toInt()
         canvas.drawCircle(startX, startY, 17f, paint)
 
-        // O ARCore fornece metros relativos; esta conversão visual é provisória.
-        // 55 px/m preserva uma movimentação visível sem afirmar escala arquitetônica.
-        val currentX = (startX + xMeters * 55f).coerceIn(255f, 625f)
-        val currentY = (startY - forwardMeters * 55f).coerceIn(12f, 458f)
+        val currentX = (startX + xMeters * pixelsPerMeter).coerceIn(255f, 625f)
+        val currentY = (startY - forwardMeters * pixelsPerMeter).coerceIn(12f, 458f)
         if (tracking) {
             paint.style = Paint.Style.FILL
             paint.color = 0xFF20A878.toInt()
             canvas.drawCircle(currentX, currentY, 9f, paint)
             paint.color = 0xFFFFFFFF.toInt()
             canvas.drawCircle(currentX, currentY, 3.5f, paint)
-
             val tipX = currentX + sin(heading) * 34f
             val tipY = currentY - cos(heading) * 34f
             paint.color = 0xFF087FC1.toInt()
@@ -111,12 +164,33 @@ class HouseMapView(context: Context) : View(context) {
             }
             canvas.drawPath(arrow, paint)
         }
+
+        firstCalibrationPoint?.let { point ->
+            paint.color = 0xFFFFB020.toInt()
+            paint.style = Paint.Style.FILL
+            canvas.drawCircle(point.x, point.y, 10f, paint)
+        }
+        secondCalibrationPoint?.let { point ->
+            paint.color = 0xFF16A6D9.toInt()
+            paint.style = Paint.Style.FILL
+            canvas.drawCircle(point.x, point.y, 10f, paint)
+            firstCalibrationPoint?.let { first ->
+                paint.color = 0xFF16A6D9.toInt()
+                paint.strokeWidth = 4f
+                canvas.drawLine(first.x, first.y, point.x, point.y, paint)
+            }
+        }
         canvas.restore()
 
         paint.style = Paint.Style.FILL
         paint.textAlign = Paint.Align.LEFT
         paint.textSize = 10f
         paint.color = 0xFFFFFFFF.toInt()
-        canvas.drawText(if (tracking) "POSIÇÃO ATUAL" else "PONTO INICIAL • SALA", 10f, h - 4f, paint)
+        val footer = when {
+            calibrationCallback != null && firstCalibrationPoint == null -> "CALIBRAÇÃO: toque no início da parede"
+            calibrationCallback != null -> "CALIBRAÇÃO: toque no fim da parede"
+            else -> "ESCALA: %.1f px/m".format(pixelsPerMeter)
+        }
+        canvas.drawText(footer, 10f, h - 4f, paint)
     }
 }
