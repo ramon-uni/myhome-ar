@@ -80,7 +80,7 @@ class ArActivity : Activity(), ArRenderer.Listener {
         }
         overlay.addView(statusView)
         mapView = HouseMapView(this)
-        val mapParams = LinearLayout.LayoutParams(250, 300).apply {
+        val mapParams = LinearLayout.LayoutParams(300, 225).apply {
             gravity = Gravity.END
             topMargin = 12
         }
