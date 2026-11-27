@@ -3,6 +3,7 @@ package br.com.myhomear
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
+import android.util.Log
 import com.google.ar.core.Coordinates2d
 import com.google.ar.core.Session
 import com.google.ar.core.TrackingState
@@ -20,8 +21,6 @@ class ArGlSurfaceView(context: android.content.Context) : GLSurfaceView(context)
         private set
 
     fun initializeRenderer(value: ArRenderer) {
-        // GLSurfaceView creates its internal GLThread when the platform renderer is set.
-        // Keep this method distinct from GLSurfaceView.setRenderer to avoid overload confusion.
         renderer = value
         setEGLContextClientVersion(2)
         preserveEGLContextOnPause = true
@@ -44,8 +43,8 @@ class ArRenderer(
     private var texCoordHandle = 0
     private var textureHandle = 0
     private lateinit var vertices: FloatBuffer
-    private lateinit var textureCoordinates: FloatBuffer
-    private lateinit var transformedCoordinates: FloatBuffer
+    private lateinit var screenCoordinates: FloatBuffer
+    private lateinit var cameraTexCoordinates: FloatBuffer
     private var originSet = false
     private var originX = 0f
     private var originZ = 0f
@@ -58,14 +57,18 @@ class ArRenderer(
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES20.glClearColor(0f, 0f, 0f, 1f)
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+        GLES20.glDisable(GLES20.GL_BLEND)
+
+        // ARCore camera background shader: use the UV coordinates transformed
+        // by Frame.transformCoordinates2d directly, without applying a second matrix.
         val vertexShader = """
             attribute vec4 a_Position;
             attribute vec2 a_TexCoord;
             varying vec2 v_TexCoord;
-            uniform mat4 u_TexCoordTransform;
             void main() {
                 gl_Position = a_Position;
-                v_TexCoord = (u_TexCoordTransform * vec4(a_TexCoord, 0.0, 1.0)).xy;
+                v_TexCoord = a_TexCoord;
             }
         """.trimIndent()
         val fragmentShader = """
@@ -73,17 +76,21 @@ class ArRenderer(
             precision mediump float;
             uniform samplerExternalOES sTexture;
             varying vec2 v_TexCoord;
-            void main() { gl_FragColor = texture2D(sTexture, v_TexCoord); }
+            void main() {
+                gl_FragColor = texture2D(sTexture, v_TexCoord);
+            }
         """.trimIndent()
+
         program = createProgram(vertexShader, fragmentShader)
         positionHandle = GLES20.glGetAttribLocation(program, "a_Position")
         texCoordHandle = GLES20.glGetAttribLocation(program, "a_TexCoord")
         textureHandle = GLES20.glGetUniformLocation(program, "sTexture")
-        val vertexData = floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
-        val texData = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f)
-        vertices = floatBuffer(vertexData)
-        textureCoordinates = floatBuffer(texData)
-        transformedCoordinates = floatBuffer(FloatArray(8))
+
+        val quad = floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
+        vertices = floatBuffer(quad)
+        screenCoordinates = floatBuffer(quad)
+        cameraTexCoordinates = floatBuffer(FloatArray(8))
+
         val textures = IntArray(1)
         GLES20.glGenTextures(1, textures, 0)
         textureId = textures[0]
@@ -92,6 +99,8 @@ class ArRenderer(
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+
+        // This must be called on the GL thread for the current EGL context.
         sessionProvider()?.setCameraTextureName(textureId)
     }
 
@@ -105,6 +114,7 @@ class ArRenderer(
         try {
             val frame = session.update()
             drawCamera(frame)
+
             val camera = frame.camera
             val now = System.currentTimeMillis()
             if (now - lastCallback > 100L) {
@@ -133,36 +143,42 @@ class ArRenderer(
                 }
             }
         } catch (_: com.google.ar.core.exceptions.NotYetAvailableException) {
+            // Camera image is not ready on this frame; the next frame will retry.
         } catch (_: com.google.ar.core.exceptions.CameraNotAvailableException) {
             listener.onPoseUpdate(0f, 0f, 0f, false)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.e("MyHomeAR", "Falha ao atualizar/renderizar frame AR", e)
+            listener.onPoseUpdate(0f, 0f, 0f, false)
         }
     }
 
     private fun drawCamera(frame: com.google.ar.core.Frame) {
-        val input = floatBuffer(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f))
+        screenCoordinates.position(0)
+        cameraTexCoordinates.position(0)
         frame.transformCoordinates2d(
             Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES,
-            input,
+            screenCoordinates,
             Coordinates2d.TEXTURE_NORMALIZED,
-            transformedCoordinates
+            cameraTexCoordinates
         )
-        vertices.position(0)
-        transformedCoordinates.position(0)
+
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+        GLES20.glDepthMask(false)
         GLES20.glUseProgram(program)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textureId)
         GLES20.glUniform1i(textureHandle, 0)
-        val matrixLocation = GLES20.glGetUniformLocation(program, "u_TexCoordTransform")
-        val identity = floatArrayOf(1f,0f,0f,0f, 0f,1f,0f,0f, 0f,0f,1f,0f, 0f,0f,0f,1f)
-        GLES20.glUniformMatrix4fv(matrixLocation, 1, false, identity, 0)
+
+        vertices.position(0)
+        cameraTexCoordinates.position(0)
         GLES20.glEnableVertexAttribArray(positionHandle)
         GLES20.glVertexAttribPointer(positionHandle, 2, GLES20.GL_FLOAT, false, 0, vertices)
         GLES20.glEnableVertexAttribArray(texCoordHandle)
-        GLES20.glVertexAttribPointer(texCoordHandle, 2, GLES20.GL_FLOAT, false, 0, transformedCoordinates)
+        GLES20.glVertexAttribPointer(texCoordHandle, 2, GLES20.GL_FLOAT, false, 0, cameraTexCoordinates)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         GLES20.glDisableVertexAttribArray(positionHandle)
         GLES20.glDisableVertexAttribArray(texCoordHandle)
+        GLES20.glDepthMask(true)
     }
 
     private fun createProgram(vertex: String, fragment: String): Int {
