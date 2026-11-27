@@ -64,31 +64,28 @@ class MainActivity : Activity() {
     private fun showMap() {
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 24)
+            setPadding(20, 24, 20, 24)
             setBackgroundColor(0xFF101820.toInt())
         }
         page.addView(TextView(this).apply {
-            text = "PLANTA DA CASA"
-            textSize = 22f
+            text = "PLANTA DO APARTAMENTO"
+            textSize = 21f
             setTextColor(0xFFFFFFFF.toInt())
         })
         page.addView(TextView(this).apply {
-            text = "Apartamento • 78 m² (área informada)\n\n" +
-                "┌──────────────┬───────────┐\n" +
-                "│ QUARTO 01    │ QUARTO 02 │\n" +
-                "├──────────────┴─────┬─────┤\n" +
-                "│ CORREDOR           │     │\n" +
-                "├────────────────────┤     │\n" +
-                "│ SALA               │     │\n" +
-                "├────────────────────┴─────┤\n" +
-                "│ COZINHA / LAVANDERIA     │\n" +
-                "└──────────────────────────┘\n\n" +
-                "Início de calibração: sala\n" +
-                "Mapa ilustrativo, sem escala real."
-            textSize = 15f
-            typeface = android.graphics.Typeface.MONOSPACE
-            setTextColor(0xFFE5EAF0.toInt())
-            setPadding(0, 28, 0, 28)
+            text = "78 m² • ponto inicial indicado na sala"
+            textSize = 13f
+            setTextColor(0xFFB8C5D1.toInt())
+            setPadding(0, 6, 0, 14)
+        })
+        page.addView(HouseMapView(this), LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 280
+        ))
+        page.addView(TextView(this).apply {
+            text = "Azul/roxo: início da navegação. Laranja: portas.\nA escala ainda é ilustrativa e será calibrada."
+            textSize = 12f
+            setTextColor(0xFFB8C5D1.toInt())
+            setPadding(0, 12, 0, 12)
         })
         page.addView(actionButton("Voltar") { showHome() })
         setContentView(page)
