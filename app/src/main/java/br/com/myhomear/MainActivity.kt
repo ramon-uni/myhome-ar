@@ -5,7 +5,6 @@ import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.Gravity
-import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -61,11 +60,10 @@ class MainActivity : Activity() {
         isAllCaps = false
         textSize = 16f
         setOnClickListener { action() }
-        val params = LinearLayout.LayoutParams(
+        layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { setMargins(0, 10, 0, 10) }
-        layoutParams = params
     }
 
     private fun showMap() {
@@ -91,7 +89,7 @@ class MainActivity : Activity() {
                 "│ COZINHA / LAVANDERIA     │\n" +
                 "└──────────────────────────┘\n\n" +
                 "● Início estimado: sala\n" +
-                "Planta ilustrativa, ainda sem escala real.",
+                "Planta ilustrativa, ainda sem escala real."
             textSize = 16f
             typeface = android.graphics.Typeface.MONOSPACE
             setTextColor(0xFFE5EAF0.toInt())
@@ -106,8 +104,11 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.CAMERA), 100)
             return
         }
-        val availability = try { ArCoreApk.getInstance().checkAvailability(this) }
-        catch (_: Exception) { null }
+        val availability = try {
+            ArCoreApk.getInstance().checkAvailability(this)
+        } catch (_: Exception) {
+            null
+        }
 
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -134,7 +135,11 @@ class MainActivity : Activity() {
         setContentView(page)
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 100) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) openArMode()
