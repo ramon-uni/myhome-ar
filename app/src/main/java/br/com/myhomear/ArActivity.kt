@@ -1,0 +1,160 @@
+package br.com.myhomear
+
+import android.app.Activity
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.google.ar.core.ArCoreApk
+import com.google.ar.core.Config
+import com.google.ar.core.Session
+import com.google.ar.core.exceptions.ArCoreApkException
+import com.google.ar.core.exceptions.CameraNotAvailableException
+import com.google.ar.core.exceptions.UnavailableException
+
+class ArActivity : Activity(), ArRenderer.Listener {
+    private var session: Session? = null
+    private var glView: ArGlSurfaceView? = null
+    private var mapView: HouseMapView? = null
+    private var statusView: TextView? = null
+    private var installRequested = false
+    private var contentReady = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.BLACK
+        window.navigationBarColor = android.graphics.Color.BLACK
+    }
+
+    override fun onResume() {
+        super.onResume()
+        try {
+            when (ArCoreApk.getInstance().requestInstall(this, !installRequested)) {
+                ArCoreApk.InstallStatus.INSTALL_REQUESTED -> {
+                    installRequested = true
+                    return
+                }
+                ArCoreApk.InstallStatus.INSTALLED -> Unit
+            }
+            if (session == null) {
+                session = Session(this)
+                val config = Config(session).apply {
+                    focusMode = Config.FocusMode.AUTO
+                    updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
+                }
+                session!!.configure(config)
+            }
+            if (!contentReady) createContent()
+            session?.resume()
+            glView?.onResume()
+        } catch (e: UnavailableException) {
+            showFatal("Não foi possível iniciar o ARCore: ${e.message ?: e.javaClass.simpleName}")
+        } catch (e: ArCoreApkException) {
+            showFatal("Falha ao preparar o ARCore: ${e.message ?: "erro desconhecido"}")
+        } catch (e: CameraNotAvailableException) {
+            showFatal("A câmera não está disponível. Feche outros aplicativos que possam estar usando a câmera e tente novamente.")
+        } catch (e: Exception) {
+            showFatal("Erro ao iniciar a câmera AR: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    private fun createContent() {
+        val frame = FrameLayout(this)
+        glView = ArGlSurfaceView(this).also { view ->
+            view.setRenderer(ArRenderer({ session }, this))
+            frame.addView(view, FrameLayout.LayoutParams(-1, -1))
+        }
+
+        val overlay = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(14, 12, 14, 14)
+            gravity = Gravity.TOP
+        }
+        statusView = TextView(this).apply {
+            text = "Preparando rastreamento..."
+            textSize = 13f
+            setTextColor(0xFFFFFFFF.toInt())
+            setPadding(12, 9, 12, 9)
+            setBackgroundColor(0xB0000000.toInt())
+        }
+        overlay.addView(statusView)
+        mapView = HouseMapView(this)
+        val mapParams = LinearLayout.LayoutParams(250, 300).apply {
+            gravity = Gravity.END
+            topMargin = 12
+        }
+        overlay.addView(mapView, mapParams)
+
+        val spacer = View(this)
+        overlay.addView(spacer, LinearLayout.LayoutParams(1, 0, 1f))
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(0xB0000000.toInt())
+            setPadding(6, 6, 6, 6)
+        }
+        controls.addView(controlButton("Recalibrar") { glView?.queueEvent { glView?.renderer?.resetOrigin() } })
+        controls.addView(controlButton("Voltar") { finish() })
+        overlay.addView(controls)
+        frame.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        setContentView(frame)
+        contentReady = true
+    }
+
+    private fun controlButton(label: String, action: () -> Unit) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        textSize = 13f
+        setOnClickListener { action() }
+        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            setMargins(4, 2, 4, 2)
+        }
+    }
+
+    private fun showFatal(message: String) {
+        val text = TextView(this).apply {
+            this.text = message + "\n\nToque em voltar para retornar ao início."
+            textSize = 16f
+            setTextColor(0xFFFFFFFF.toInt())
+            gravity = Gravity.CENTER
+            setPadding(28, 28, 28, 28)
+        }
+        setContentView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(0xFF101820.toInt())
+            addView(text)
+            addView(Button(this@ArActivity).apply {
+                this.text = "Voltar"
+                setOnClickListener { finish() }
+            })
+        })
+        contentReady = false
+    }
+
+    override fun onPause() {
+        glView?.onPause()
+        try { session?.pause() } catch (_: Exception) { }
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        try { session?.close() } catch (_: Exception) { }
+        session = null
+        super.onDestroy()
+    }
+
+    override fun onPoseUpdate(xMeters: Float, forwardMeters: Float, headingRadians: Float, tracking: Boolean) {
+        runOnUiThread {
+            mapView?.updatePosition(xMeters, forwardMeters, headingRadians, tracking)
+            statusView?.text = if (tracking) {
+                "Rastreamento ativo • deslocamento relativo\nX %.1f m  •  frente %.1f m".format(xMeters, forwardMeters)
+            } else {
+                "Procurando referências visuais... mova o celular devagar"
+            }
+        }
+    }
+}
